@@ -1,0 +1,10 @@
+{
+  "description": "Explore reviewed conversations, flagged problems, AI-addressed issues, engineering reviews, and incident reports in an interactive dashboard for tracking support quality.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
