@@ -14,11 +14,13 @@ const total = topics.reduce((sum, topic) => sum + topic.count, 0);
 const counts = { flagged: 31, resolved: 26, pending: 5, target: 150, weekly: 18, weeklyTarget: 20 };
 const percent = (a: number, b: number) => (Math.floor(a / b * 1000) / 10).toFixed(1);
 const reports = [
-  { id: '1082', date: 'Nov 14', topic: 'Rejection Sampling (Cauchy)', quote: 'You should not have claimed polynomial dominates exponential.', status: 'Fixed in prompt update (v2.4.1 • Nov 16)', view: 'resolution', tone: 'green' },
-  { id: '1065', date: 'Nov 11', topic: 'Bayesian Credible Intervals', quote: 'You should have distinguished confidence vs credible intervals.', status: 'Fixed in prompt update (v2.4.0 • Nov 12)', view: 'resolution', tone: 'green' },
-  { id: '1090', date: 'Nov 16', topic: 'Markov Chains Stationary Dist.', quote: 'You should not have skipped eigenvector normalization step.', status: 'Under review (Cedric Faas)', view: 'pipeline', tone: 'amber' },
-  { id: '1094', date: 'Nov 17', topic: 'Rejection Sampling (Limits)', quote: 'You should not have inverted the ratio limit condition.', status: 'Not yet seen (Submitted today)', view: 'awaiting', tone: 'slate' },
+  { id: '000', date: 'Nov 14', topic: 'Rejection Sampling (Cauchy)', quote: 'You should not have claimed polynomial dominates exponential.', status: 'Fixed in prompt update (v2.4.1 • Nov 16)', view: 'resolution', tone: 'green' },
+  { id: '001', date: 'Nov 11', topic: 'Bayesian Credible Intervals', quote: 'You should have distinguished confidence vs credible intervals.', status: 'Fixed in prompt update (v2.4.0 • Nov 12)', view: 'resolution', tone: 'green' },
+  { id: '002', date: 'Nov 16', topic: 'Markov Chains Stationary Dist.', quote: 'You should not have skipped eigenvector normalization step.', status: 'Under Review', view: 'pipeline', tone: 'amber' },
+  { id: '003', date: 'Nov 17', topic: 'Rejection Sampling (Limits)', quote: 'You should not have inverted the ratio limit condition.', status: 'Not yet seen (Submitted today)', view: 'awaiting', tone: 'slate' },
 ] as const;
+const firstFeedbackReportNumber = 8;
+const reportRow = 'flex min-h-[52px] w-full flex-wrap items-center justify-between gap-3 border border-[#e8ecf2] px-3 py-3 text-left xl:flex-nowrap';
 const audits = [
   ['4429', '892', 'Rejection Sampling (Cauchy)', '6.2', 'Flagged: Math Hallucination', 'Prompt Patched (v2.4.1)', 'red', 'green'],
   ['4428', '314', "L'Hopital Rule Indeterminate", '3.9', 'Approved: Optimal Socratic Hint', 'Session Verified', 'green', 'slate'],
@@ -27,17 +29,17 @@ const audits = [
   ['4418', '229', 'Rejection Sampling Envelope', '4.5', 'Approved: High Pedagogical Value', 'Session Verified', 'green', 'slate'],
 ];
 const issues = [
-  ['1082', 'Math Hallucination', 'Rejection Sampling', 'Claimed polynomial dominates exponential', 'Prompt Rule 14 Patched'],
-  ['1065', 'Math Hallucination', 'Bayesian Intervals', 'Confused confidence vs credible interval', 'Prompt Rule 09 Patched'],
-  ['1090', 'Logic Omission', 'Markov Chains', 'Skipped eigenvector normalization step', 'Under Review (Cedric)'],
-  ['1051', 'Socratic Slip', "L'Hopital Rule", 'Revealed derivative answer prematurely', 'Prompt Rule 04 Patched'],
+  ['000', 'Math Hallucination', 'Rejection Sampling', 'Claimed polynomial dominates exponential', 'Prompt Rule 14 Patched'],
+  ['001', 'Math Hallucination', 'Bayesian Intervals', 'Confused confidence vs credible interval', 'Prompt Rule 09 Patched'],
+  ['002', 'Logic Omission', 'Markov Chains', 'Skipped eigenvector normalization step', 'Under Review'],
+  ['004', 'Socratic Slip', "L'Hopital Rule", 'Revealed derivative answer prematurely', 'Prompt Rule 04 Patched'],
 ];
 const queue = [
-  ['1090', 'Markov Stationary Dist.', 'Skipped eigenvector normalization step', 'Cedric Faas', 'Drafting Benchmark', 'blue'],
-  ['1094', 'Rejection Sampling Limits', 'Inverted the ratio limit condition', 'Cedric Faas', 'Active Triage', 'amber'],
-  ['1088', 'Taylor Polynomial Remainder', 'Lagrange bound sign ambiguity', 'Prof. Anna Feit', 'Writing Test Case', 'blue'],
-  ['1085', 'Cauchy Integral Formula', 'Missed orientation of closed contour', 'Cedric Faas', 'Queued for Deploy', 'green'],
-  ['1081', 'Hypothesis Testing P-Value', 'Misstated null hypothesis rejection rule', 'Prof. Anna Feit', 'Writing Test Case', 'blue'],
+  ['002', 'Markov Stationary Dist.', 'Skipped eigenvector normalization step', 'Cedric Faas', 'Drafting Benchmark', 'blue'],
+  ['003', 'Rejection Sampling Limits', 'Inverted the ratio limit condition', 'Cedric Faas', 'Active Triage', 'amber'],
+  ['005', 'Taylor Polynomial Remainder', 'Lagrange bound sign ambiguity', 'Prof. Anna Feit', 'Writing Test Case', 'blue'],
+  ['006', 'Cauchy Integral Formula', 'Missed orientation of closed contour', 'Cedric Faas', 'Queued for Deploy', 'green'],
+  ['007', 'Hypothesis Testing P-Value', 'Misstated null hypothesis rejection rule', 'Prof. Anna Feit', 'Writing Test Case', 'blue'],
 ];
 const tones: Record<string, string> = {
   green: 'bg-[#ecfdf5] text-[#065f46]', amber: 'bg-[#fffbeb] text-[#92400e]',
@@ -63,7 +65,11 @@ function Stats({ items }: { items: { label: string; value: ReactNode; note: stri
       <p className={`text-sm ${item.noteColor || 'text-slate-600'}`}>{item.note}</p>
     </Surface>)}</div>;
 }
-function Dashboard({ go }: { go: Navigate }) {
+function Dashboard({ go, entries }: { go: Navigate; entries: FeedbackEntry[] }) {
+  const feedbackReports = entries
+    .filter(entry => entry.kind === 'feedback')
+    .map((entry, index) => ({ ...entry, id: String(firstFeedbackReportNumber + index).padStart(3, '0') }))
+    .reverse();
   const cards: { title: string; value: number; note: string; view: View }[] = [
     { title: 'Conversations Reviewed', value: total, note: `+18 this week (${percent(total, counts.target)}% of goal)`, view: 'conversations' },
     { title: 'Problems Flagged', value: counts.flagged, note: `${percent(counts.flagged, total)}% flag rate across sessions`, view: 'problems' },
@@ -71,7 +77,7 @@ function Dashboard({ go }: { go: Navigate }) {
     { title: 'Awaiting Engineering Review', value: queue.length, note: 'Avg turnaround: 1.8 days', view: 'awaiting' },
   ];
   return <main className="min-w-0 flex-1 space-y-5 bg-[#f4f6f9] px-5 py-6 lg:px-8">
-        <h1 className={`${bold} min-h-9 bg-white text-xl`}>Oversight Activity & Closed-Loop Outcomes (Semester Winter 26/27)</h1>
+        <h1 className={`${bold} min-h-9 text-xl`}>Oversight Activity & Closed-Loop Outcomes (Semester Winter 26/27)</h1>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map(card => <button key={card.title} onClick={() => go(card.view)} className={`${panel} ${focus} flex min-h-[120px] cursor-pointer flex-col gap-1.5 px-[18px] py-3.5 text-left transition hover:border-blue-500 hover:shadow-sm`}>
             <div className="flex w-full flex-wrap items-start justify-between gap-x-2 gap-y-1"><span className="font-semibold text-sm text-slate-600">{card.title}</span><span className={`${bold} text-xs text-slate-600`}>SAMPLE DATA</span></div>
@@ -84,8 +90,15 @@ function Dashboard({ go }: { go: Navigate }) {
           </div><p className={`${bold} text-xs text-emerald-700`}>✓ 5/5 Normative Feedback Submitted (Quota Met)</p>
         </Surface>
         <Surface className="min-h-[380px] space-y-3 px-5 py-4">
-          <Heading>My Reports and What Happened (Sample Data)</Heading>
-          {reports.map(report => <button key={report.id} onClick={() => go(report.view)} className={`${focus} flex min-h-[52px] w-full cursor-pointer flex-wrap items-center justify-between gap-3 border border-[#e8ecf2] px-3 py-3 text-left hover:bg-blue-50 xl:flex-nowrap`}>
+          <Heading>Submitted Feedback</Heading>
+          {feedbackReports.map(report => <div key={report.id} className={reportRow}>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <span className={`${bold} shrink-0`}>#RPT-{report.id} (<time dateTime={report.createdAt}>{new Date(report.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</time>)</span>
+              <span className="min-w-0 whitespace-pre-wrap break-words">{report.text}</span>
+            </div>
+            <span className="shrink-0"><Badge tone="slate">Not yet seen</Badge></span>
+          </div>)}
+          {reports.map(report => <button key={report.id} onClick={() => go(report.view)} className={`${focus} ${reportRow} cursor-pointer hover:bg-blue-50`}>
             <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-sm"><span className={`${bold} shrink-0`}>#RPT-{report.id} ({report.date})</span><span className="font-medium text-slate-600">{report.topic}</span><span>"{report.quote}"</span></div>
             <span className="shrink-0"><Badge tone={report.tone}>{report.status}</Badge></span>
           </button>)}
@@ -96,8 +109,8 @@ const titles: Record<Exclude<View, 'dashboard' | 'dialog'>, string> = {
   conversations: 'In-Detail: Conversations Reviewed (142 Sessions)',
   problems: 'In-Detail: Problems Flagged (31 Diagnosed Errors)',
   awaiting: 'In-Detail: Awaiting Engineering Review (5 Pending Items)',
-  resolution: 'Report #RPT-1082 Resolution Detail',
-  pipeline: 'Report #RPT-1090 Review Pipeline',
+  resolution: 'Report #RPT-000 Resolution Detail',
+  pipeline: 'Report #RPT-002 Review Pipeline',
 };
 function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
   return <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[900px] border-collapse text-left text-sm"><thead><tr className="border-y border-[#dbe3ef]">{headers.map(h => <th key={h} className={`${bold} py-2 pr-4 text-xs text-slate-600`}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
@@ -143,7 +156,7 @@ function Registry({ view, go }: { view: 'conversations' | 'problems' | 'awaiting
       {view === 'conversations' ? <Table headers={['SESSION ID', 'STUDENT', 'EXERCISE MODULE', 'DURATION', 'OVERSIGHT ACTION', 'STATUS']}>{audits.map(r => <tr key={r[0]}>
         <Cell className={`${bold} text-[#0b5bd3]`}>#SES-{r[0]}</Cell><Cell>Student #{r[1]}</Cell><Cell className="text-slate-700">{r[2]}</Cell><Cell className="whitespace-nowrap text-slate-600">{r[3]} min</Cell><Cell className={`${bold} ${r[6] === 'red' ? 'text-red-700' : r[6] === 'green' ? 'text-emerald-700' : 'text-amber-700'}`}>{r[4]}</Cell><Cell><Badge tone={r[7]}>{r[5]}</Badge></Cell>
       </tr>)}</Table> : view === 'problems' ? <Table headers={['REPORT ID', 'CATEGORY', 'EXERCISE', 'NORMATIVE CRITIQUE', 'RESOLUTION']}>{issues.map(r => <tr key={r[0]}>
-        <Cell><button className={`${focus} ${bold} min-h-11 cursor-pointer text-[#0b5bd3] hover:underline`} onClick={() => go(r[0] === '1090' ? 'pipeline' : 'resolution')}>#RPT-{r[0]}</button></Cell><Cell><Badge tone={r[1] === 'Math Hallucination' ? 'red' : 'amber'}>{r[1]}</Badge></Cell><Cell className="text-slate-700">{r[2]}</Cell><Cell className="italic text-slate-600">"{r[3]}"</Cell><Cell><Badge tone={r[0] === '1090' ? 'amber' : 'green'}>{r[4]}</Badge></Cell>
+        <Cell><button className={`${focus} ${bold} min-h-11 cursor-pointer text-[#0b5bd3] hover:underline`} onClick={() => go(r[0] === '002' ? 'pipeline' : 'resolution')}>#RPT-{r[0]}</button></Cell><Cell><Badge tone={r[1] === 'Math Hallucination' ? 'red' : 'amber'}>{r[1]}</Badge></Cell><Cell className="text-slate-700">{r[2]}</Cell><Cell className="italic text-slate-600">"{r[3]}"</Cell><Cell><Badge tone={r[0] === '002' ? 'amber' : 'green'}>{r[4]}</Badge></Cell>
       </tr>)}</Table> : <Table headers={['TICKET ID', 'EXERCISE TOPIC', 'SUBMITTED FEEDBACK', 'ASSIGNEE', 'CURRENT STAGE']}>{queue.map(r => <tr key={r[0]}>
         <Cell><button onClick={() => go('pipeline')} className={`${focus} ${bold} min-h-11 cursor-pointer text-[#0b5bd3] hover:underline`}>#RPT-{r[0]}</button></Cell><Cell>{r[1]}</Cell><Cell className="italic text-slate-600">"{r[2]}"</Cell><Cell>{r[3]}</Cell><Cell><Badge tone={r[5]}>{r[4]}</Badge></Cell>
       </tr>)}</Table>}
@@ -206,7 +219,7 @@ function ReportDetail({ pipeline, go }: { pipeline: boolean; go: Navigate }) {
           <p className="break-all border-b border-slate-700 pb-2 text-xs">FILE: /prompts/math_reasoning/asymptotic_guard.jinja</p>
           <p>@@ -42,7 +42,11 @@ [Module: Limit Verifier]</p>
           <p className="rounded bg-red-950/60 p-1 text-red-300">- Allow intuitive comparisons without formal asymptotic check.</p>
-          <div className="rounded bg-emerald-950 p-1 text-emerald-300"><p>+ RULE 14 (Origin: Tutor RPT-1082):</p><p>+ ALWAYS run SymPy limit evaluation before outputting dominance claims.</p></div>
+          <div className="rounded bg-emerald-950 p-1 text-emerald-300"><p>+ RULE 14 (Origin: Tutor RPT-000):</p><p>+ ALWAYS run SymPy limit evaluation before outputting dominance claims.</p></div>
           <p className="rounded bg-emerald-950 p-1 text-emerald-300">{'+ Assert: lim_{x->inf} (P(x) / e^{x}) = 0 for any polynomial P(x).'}</p>
           <p className="pt-2 text-xs">Prompt Hash: #8c92f1b • Auto-synced to production cluster</p>
         </Surface>
@@ -219,26 +232,29 @@ function ReportDetail({ pipeline, go }: { pipeline: boolean; go: Navigate }) {
   </div>;
 }
 type FeedbackEntry = { text: string; kind: 'feedback' | 'approved'; createdAt: string };
+const feedbackStorageKey = 'tutor-review-feedback';
+
+function loadFeedback(): FeedbackEntry[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(feedbackStorageKey) || '[]');
+    return Array.isArray(saved) ? saved.filter((item): item is FeedbackEntry =>
+      !!item && typeof item.text === 'string' && typeof item.createdAt === 'string' &&
+      (item.kind === 'feedback' || item.kind === 'approved')) : [];
+  } catch { return []; }
+}
+
 function ReviewIcon({ asset, small = false }: { asset: string; small?: boolean }) {
   const [failed, setFailed] = useState(false);
   return failed
     ? <svg aria-hidden="true" viewBox="0 0 18 18" className={`${small ? 'h-3 w-3' : 'h-[18px] w-[18px]'} shrink-0`} fill="none" stroke="currentColor" strokeWidth="1.5"><path d={asset === 'b6b07' ? 'M3 9l4 4 8-8' : asset === 'd69c2' ? 'M2 8L16 2l-5 14-3-6-6-2zM8 10l8-8' : asset === '3aede' ? 'M4 11l5-5 5 5' : 'M6 3l6 6-6 6'} /></svg>
     : <img src={`/assets/${asset}.svg`} alt="" aria-hidden="true" width={small ? 12 : 18} height={small ? 12 : 18} className="shrink-0" onError={() => setFailed(true)} />;
 }
-function DialogReview() {
+function DialogReview({ entries, onSave }: { entries: FeedbackEntry[]; onSave: (entry: FeedbackEntry) => boolean }) {
   const [problemOpen, setProblemOpen] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [notice, setNotice] = useState('');
   const [invalid, setInvalid] = useState(false);
-  const [entries, setEntries] = useState<FeedbackEntry[]>(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem('tutor-review-feedback') || '[]');
-      return Array.isArray(saved) ? saved.filter((item): item is FeedbackEntry =>
-        !!item && typeof item.text === 'string' && typeof item.createdAt === 'string' &&
-        (item.kind === 'feedback' || item.kind === 'approved')) : [];
-    } catch { return []; }
-  });
   const input = useRef<HTMLTextAreaElement>(null);
   const weeklyCount = entries.filter(entry => {
     const age = Date.now() - new Date(entry.createdAt).getTime();
@@ -251,16 +267,16 @@ function DialogReview() {
       input.current?.focus({ preventScroll: true });
       return;
     }
-    const next = [...entries, { text: kind === 'feedback' ? feedback.trim() : 'No issue found in the AI response.', kind, createdAt: new Date().toISOString() }];
-    setEntries(next);
+    const saved = onSave({ text: kind === 'feedback' ? feedback.trim() : 'No issue found in the AI response.', kind, createdAt: new Date().toISOString() });
     setFeedback('');
     setInvalid(false);
-    try {
-      localStorage.setItem('tutor-review-feedback', JSON.stringify(next));
+    if (saved) {
       setNotice(kind === 'feedback' ? 'Feedback saved locally in this browser.' : 'Response marked as No Issue and saved locally.');
-    } catch { setNotice('Review recorded for this session only. Browser storage is unavailable.'); }
+    } else {
+      setNotice('Review recorded for this session only. Browser storage is unavailable.');
+    }
   }
-  return <main aria-label="Dialog Review" className="grid min-h-[calc(100dvh-56px)] min-w-0 bg-[#f7f8fa] xl:grid-cols-[minmax(0,1fr)_320px]">
+  return <main aria-label="Dialog Review" className="grid min-h-full min-w-0 bg-[#f7f8fa] xl:grid-cols-[minmax(0,1fr)_320px]">
     <div className="min-w-0 px-4 pt-6 md:px-6 2xl:px-14">
       <h1 className="sr-only">Dialog Review</h1>
       <article className="mx-auto max-w-[960px] bg-white">
@@ -331,32 +347,41 @@ function DialogReview() {
 }
 export default function App() {
   const [view, setView] = useState<View>('dialog');
+  const [entries, setEntries] = useState(loadFeedback);
   const main = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  function saveFeedback(entry: FeedbackEntry) {
+    const next = [...entries, entry];
+    setEntries(next);
+    try {
+      localStorage.setItem(feedbackStorageKey, JSON.stringify(next));
+      return true;
+    } catch { return false; }
+  }
   const go: Navigate = next => {
     setView(next);
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    content.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   };
   useLayoutEffect(() => {
     if (view !== 'dashboard') main.current?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [view]);
-  return <div className="min-h-dvh overflow-x-hidden bg-[#f8fafc] font-sans text-sm text-[#0f172a]">
-    <header className="flex min-h-14 items-center gap-3 border border-[#d9dee6] bg-white px-6">
+  return <div className="flex h-dvh flex-col overflow-hidden bg-[#f8fafc] text-sm text-[#0f172a]">
+    <header className="flex min-h-14 shrink-0 items-center gap-3 border border-[#d9dee6] bg-white px-6">
       <div className={`${bold} flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#0b5bd3] text-sm text-white`}>AI</div>
-      <p className="text-sm font-semibold">{view === 'dialog' ? 'AI Tutor' : 'TutorOversight • My Oversight Impact Dashboard'}</p>
+      <p className="text-sm font-semibold">{view === 'dialog' ? 'AI Tutor' : 'AI Tutor • My Oversight Impact Dashboard'}</p>
     </header>
-    <div className="flex min-h-[calc(100dvh-56px)] flex-col md:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <aside className="shrink-0 border-r border-[#d9dee6] bg-white p-3 md:w-[220px] md:pt-4">
         <nav aria-label="Main navigation" className="flex gap-1 md:flex-col">
           <button aria-current={view === 'dialog' ? 'page' : undefined} onClick={() => go('dialog')} className={`${focus} min-h-11 rounded-md px-3 text-left text-sm font-semibold ${view === 'dialog' ? 'bg-[#eef4fd] text-[#0b5bd3]' : 'text-slate-600 hover:bg-slate-50'}`}>Dialog Review</button>
-          <button aria-current={view === 'dashboard' ? 'page' : view !== 'dialog' ? 'location' : undefined} onClick={() => go('dashboard')} className={`${focus} min-h-11 rounded-md px-3 text-left text-sm font-semibold ${view !== 'dialog' ? 'bg-[#eef4fd] text-[#0b5bd3]' : 'text-slate-600 hover:bg-slate-50'}`}>My Impact</button>
+          <button aria-current={view === 'dashboard' ? 'page' : view !== 'dialog' ? 'location' : undefined} onClick={() => go('dashboard')} className={`${focus} min-h-11 rounded-md px-3 text-left text-sm font-semibold ${view !== 'dialog' ? 'bg-[#eef4fd] text-[#0b5bd3]' : 'text-slate-600 hover:bg-slate-50'}`}>Dashboard</button>
         </nav>
       </aside>
-      <div className="min-w-0 flex-1">
-    {view === 'dialog' ? <DialogReview /> : view === 'dashboard' ? <Dashboard go={go} /> : <>
+      <div ref={content} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+    {view === 'dialog' ? <DialogReview entries={entries} onSave={saveFeedback} /> : view === 'dashboard' ? <Dashboard go={go} entries={entries} /> : <>
       <header className="flex min-h-16 flex-wrap items-center gap-4 border-b border-[#e2e8f0] bg-white px-6 py-3">
         <Back go={go} /><h1 className="min-w-0 flex-1 text-sm"><span className="text-slate-600">My Impact &gt; </span><span className={bold}>{titles[view]}</span></h1>
-        <Badge tone={view === 'problems' ? 'red' : view === 'awaiting' || view === 'pipeline' ? 'amber' : view === 'resolution' ? 'green' : 'blue'}>{view === 'conversations' ? 'Semester Winter 26/27' : view === 'problems' ? '31 Interventions Logged' : view === 'awaiting' ? 'Avg Turnaround: 1.8 Days' : view === 'resolution' ? '✓ Fixed in Prompt Update (v2.4.1)' : 'Under Review (Cedric Faas)'}</Badge>
+        <Badge tone={view === 'problems' ? 'red' : view === 'awaiting' || view === 'pipeline' ? 'amber' : view === 'resolution' ? 'green' : 'blue'}>{view === 'conversations' ? 'Semester Winter 26/27' : view === 'problems' ? '31 Interventions Logged' : view === 'awaiting' ? 'Avg Turnaround: 1.8 Days' : view === 'resolution' ? '✓ Fixed in Prompt Update (v2.4.1)' : 'Under Review'}</Badge>
       </header>
       <main ref={main} tabIndex={-1} aria-label={titles[view]} className="p-5 outline-none lg:p-6">
         {view === 'resolution' || view === 'pipeline' ? <ReportDetail pipeline={view === 'pipeline'} go={go} /> : <Registry view={view} go={go} />}
