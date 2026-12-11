@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { RejectionAnswer, RejectionProblem, RejectionStudent, rejectionMode, rejectionTutorHint } from './review/v0';
+import { simpleMathMode } from './review/v1';
+import { designCycle2Mode } from './review/v2';
 
 type View = 'dialog' | 'dashboard' | 'conversations' | 'problems' | 'awaiting' | 'resolution' | 'pipeline';
-type ReviewMode = 'v0' | 'v1';
+type ReviewMode = keyof typeof reviewModes;
 type Navigate = (view: View) => void;
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
 const bold = 'font-bold';
@@ -66,6 +69,66 @@ function Stats({ items }: { items: { label: string; value: ReactNode; note: stri
       <p className={`text-sm ${item.noteColor || 'text-slate-600'}`}>{item.note}</p>
     </Surface>)}</div>;
 }
+function countRecentFeedback(entries: FeedbackEntry[]) {
+  const now = Date.now();
+  return entries.filter(entry => {
+    const age = now - new Date(entry.createdAt).getTime();
+    return entry.kind === 'feedback' && age >= 0 && age < 7 * 24 * 60 * 60 * 1000;
+  }).length;
+}
+
+function ImpactDashboard({ entries }: { entries: FeedbackEntry[] }) {
+  const weekly = countRecentFeedback(entries);
+  const submitted = entries.filter(entry => entry.kind === 'feedback');
+  const history = submitted.map((entry, index) => ({
+      id: String(firstFeedbackReportNumber + index).padStart(3, '0'),
+      date: new Date(entry.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      topic: entry.topic || 'Feedback',
+      quote: entry.text,
+  })).reverse();
+
+  return <main className="min-h-full space-y-4 bg-[#f4f6f9] px-4 py-6 lg:px-6">
+    <header>
+      <h1 className="text-xl font-bold">My Impact Dashboard</h1>
+    </header>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Surface className="space-y-3 p-4">
+        <Heading>Weekly Oversight Progress</Heading>
+        <p className="text-slate-600">Last 7 days</p>
+        <p><strong className="text-3xl">{weekly}/5</strong> feedback submissions</p>
+        <progress aria-label="Weekly Oversight Progress" value={Math.min(weekly, 5)} max={5} className="block h-2.5 w-full accent-[#059669]" />
+        <p className="text-slate-600">{weekly >= 5 ? 'Feedback goal met' : `${5 - weekly} submissions remaining`}</p>
+      </Surface>
+      <Surface className="space-y-3 p-4">
+        <Heading>Total Feedback</Heading>
+        <p className="text-3xl font-bold text-emerald-800">{submitted.length}</p>
+        <p className="text-slate-600">Submissions recorded in this browser</p>
+      </Surface>
+    </div>
+    <Surface className="space-y-3 px-5 py-4">
+      <Heading>Submitted Feedback</Heading>
+      {history.length === 0 && <p className="text-slate-600">Feedback you submit in Dialog Review will appear here.</p>}
+      {history.map(report => <details key={report.id} className="group">
+        <summary className={`${focus} ${reportRow} cursor-pointer list-none hover:bg-blue-50 [&::-webkit-details-marker]:hidden`}>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+            <span className="shrink-0 font-bold">#RPT-{report.id} ({report.date})</span>
+            <span className="font-medium text-slate-600">{report.topic}</span>
+            <span className="min-w-0 whitespace-pre-wrap break-words">"{report.quote}"</span>
+          </div>
+          <span className="flex shrink-0 items-center gap-2">
+            <Badge tone="slate">Recorded</Badge>
+            <span aria-hidden="true" className="rotate-90 group-open:-rotate-90"><ReviewIcon asset="63e35" small /></span>
+          </span>
+        </summary>
+        <div className="space-y-2 border-x border-b border-[#e8ecf2] bg-[#f8fafc] px-3 py-3 text-slate-600">
+          <p className="font-semibold">Feedback outcome</p>
+          <p>Feedback was recorded in this browser.</p>
+        </div>
+      </details>)}
+    </Surface>
+  </main>;
+}
+
 function Dashboard({ go, entries }: { go: Navigate; entries: FeedbackEntry[] }) {
   const feedbackReports = entries
     .filter(entry => entry.kind === 'feedback')
@@ -252,59 +315,17 @@ function ReviewIcon({ asset, small = false }: { asset: string; small?: boolean }
     ? <svg aria-hidden="true" viewBox="0 0 18 18" className={`${small ? 'h-3 w-3' : 'h-[18px] w-[18px]'} shrink-0`} fill="none" stroke="currentColor" strokeWidth="1.5"><path d={asset === 'b6b07' ? 'M3 9l4 4 8-8' : asset === 'd69c2' ? 'M2 8L16 2l-5 14-3-6-6-2zM8 10l8-8' : asset === '3aede' ? 'M4 11l5-5 5 5' : 'M6 3l6 6-6 6'} /></svg>
     : <img src={`/assets/${asset}.svg`} alt="" aria-hidden="true" width={small ? 12 : 18} height={small ? 12 : 18} className="shrink-0" onError={() => setFailed(true)} />;
 }
-const reviewModes = [
-  { id: 'v0', title: 'Limits of Rejection Sampling', description: 'Review a tutor conversation about probability densities and limits.' },
-  { id: 'v1', title: 'Simple Math Questions', description: 'Review tutor conversations about arithmetic, fractions, and basic algebra.' },
-] as const;
-
-const simpleMathQuestions = [
-  {
-    title: 'Addition', problem: 'A library has 278 books. It receives 146 more books and lends out 89. How many books are on the shelves now?',
-    student: 'I think I add 146 and then subtract 89, but I’m not sure how to do that mentally.',
-    tutor: 'Split 146 into hundreds, tens, and ones. What total do you get before the books are lent out?',
-    answer: '278 + 100 = 378, then adding 40 gives 418. Adding the last 6 gives 424 books.',
-    followUps: [
-      ['89 is close to 90. What do you get if you subtract 90 first?', '424 minus 90 is 334. That takes away one book too many.'],
-      ['How do you correct for the extra book you took away?', 'I add 1 back. There are 335 books on the shelves.'],
-      ['Could you start by finding the net change in the number of books?', 'Yes. Of the 146 books added, 89 are offset by the loans, so the net gain is 57.'],
-      ['How does that give a second check of your answer?', '278 + 57 is 278 + 50 + 7, which is 335 again.'],
-    ],
-  },
-  {
-    title: 'Fractions', problem: 'A pitcher holds 3/4 liter of water. You pour in another 2/3 liter and then pour out 5/12 liter. How much water remains?',
-    student: 'I need to add and subtract fractions, but the denominators are all different.',
-    tutor: 'Find a common denominator for 4, 3, and 12. What is the smallest number each divides evenly?',
-    answer: 'They all divide 12. I can rewrite 3/4 as 9/12 and 2/3 as 8/12.',
-    followUps: [
-      ['How much water is in the pitcher just after you pour in the extra water?', '9/12 + 8/12 = 17/12 liters. That is more than one liter.'],
-      ['Now pour out 5/12 liter. Which part of the fraction changes?', 'I subtract 5 from the numerator. The pieces are still twelfths, so I have 12/12 liters left.'],
-      ['How can you express 12/12 liters more simply?', 'It is exactly 1 liter.'],
-      ['Can you check by combining the amount poured in and the amount poured out first?', 'I added 8/12 and removed 5/12, so the net gain was 3/12, or 1/4 liter. Starting with 3/4 liter gives 1 liter again.'],
-    ],
-  },
-  {
-    title: 'Basic Algebra', problem: 'Solve 3(x + 2) = 2x + 11 and check your answer.',
-    student: 'There is an x on both sides, and the left side has parentheses. What should I do first?',
-    tutor: 'Expand the parentheses first. Which terms inside need to be multiplied by 3?',
-    answer: 'Both terms. The equation becomes 3x + 6 = 2x + 11.',
-    followUps: [
-      ['How can you gather the x terms on the left?', 'I subtract 2x from both sides. That leaves x + 6 = 11.'],
-      ['What operation isolates x now?', 'I subtract 6 from both sides, so x = 5.'],
-      ['Substitute 5 into the original equation. What does each side evaluate to?', 'The left side is 3(5 + 2) = 21. The right side is 2 × 5 + 11 = 21, so the answer checks out.'],
-      ['What would change if the right side were 2x + 12 instead?', 'After expanding and subtracting 2x, I’d have x + 6 = 12, so the solution would increase to 6.'],
-    ],
-  },
-];
+const reviewModes = { v0: rejectionMode, v1: simpleMathMode, v2: designCycle2Mode };
 
 function AdminPanel({ onStart }: { onStart: (mode: ReviewMode) => void }) {
   return <main className="h-dvh overflow-y-auto bg-[#eff4fb] text-sm text-slate-900">
     <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center px-5 py-10 sm:px-8">
       <header className="mb-8 rounded-2xl bg-slate-900 px-6 py-8 text-white sm:px-10 sm:py-12">
         <h1 className="text-3xl font-bold sm:text-4xl">Admin Panel</h1>
-        <p className="mt-3 text-base text-slate-300">Choose a mode to open Dialog Review.</p>
+        <p className="mt-3 text-base text-slate-300">Choose a mode to start the Human Oversight process.</p>
       </header>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {reviewModes.map(mode => <Surface key={mode.id} className="flex flex-col items-start gap-4 p-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Object.values(reviewModes).map(mode => <Surface key={mode.id} className="flex flex-col items-start gap-4 p-6">
         <Badge tone="blue">{mode.id}</Badge>
         <Heading sub={mode.description}>{mode.title}</Heading>
         <button type="button" onClick={() => onStart(mode.id)} className={`${focus} mt-auto min-h-11 cursor-pointer rounded-md bg-[#0b5bd3] px-4 font-bold text-white hover:bg-blue-800`}>Start {mode.id}</button>
@@ -322,12 +343,14 @@ function DialogReview({ mode, entries, onSave }: { mode: ReviewMode; entries: Fe
   const [notice, setNotice] = useState('');
   const [invalid, setInvalid] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
-  const question = mode === 'v1' ? simpleMathQuestions[questionIndex] : undefined;
-  const title = question?.title ?? reviewModes[0].title;
-  const weeklyCount = entries.filter(entry => {
-    const age = Date.now() - new Date(entry.createdAt).getTime();
-    return entry.kind === 'feedback' && age >= 0 && age < 7 * 24 * 60 * 60 * 1000;
-  }).length;
+  const config = reviewModes[mode];
+  const compactReview = mode === 'v2';
+  const messageBox = 'w-full rounded-[15px] p-[18px] text-sm leading-[1.6] md:w-[84%]';
+  const studentBox = messageBox + ' bg-[#087cfa] text-white';
+  const tutorBox = messageBox + ' self-start bg-[#f7f8fa] text-[#5f6368]';
+  const question = config.questions[questionIndex];
+  const title = question?.title ?? rejectionMode.title;
+  const weeklyCount = countRecentFeedback(entries);
   function save(kind: FeedbackEntry['kind']) {
     if (kind === 'feedback' && !feedback.trim()) {
       setInvalid(true);
@@ -335,7 +358,7 @@ function DialogReview({ mode, entries, onSave }: { mode: ReviewMode; entries: Fe
       input.current?.focus({ preventScroll: true });
       return;
     }
-    const saved = onSave({ text: kind === 'feedback' ? feedback.trim() : 'No issue found in the AI response.', kind, createdAt: new Date().toISOString(), topic: title });
+    const saved = onSave({ text: kind === 'feedback' ? feedback.trim() : 'No issue found in the AI response.', kind, createdAt: new Date().toISOString(), topic: question && 'topic' in question ? question.topic : title });
     setFeedback('');
     setInvalid(false);
     if (saved) {
@@ -344,10 +367,10 @@ function DialogReview({ mode, entries, onSave }: { mode: ReviewMode; entries: Fe
       setNotice('Review recorded for this session only. Browser storage is unavailable.');
     }
   }
-  return <main aria-label="Dialog Review" className="grid min-h-full min-w-0 bg-[#f7f8fa] xl:grid-cols-[minmax(0,1fr)_320px]">
-    <div className="min-w-0 px-4 pt-6 md:px-6 2xl:px-14">
+  return <main aria-label="Dialog Review" className={`grid min-w-0 bg-[#f7f8fa] ${compactReview ? "min-h-full lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_320px]" : "min-h-full xl:grid-cols-[minmax(0,1fr)_320px]"}`}>
+    <div className={`min-w-0 px-4 md:px-6 2xl:px-14 ${compactReview ? "py-4 lg:flex lg:min-h-0 lg:flex-col" : "pt-6"}`}>
       <h1 className="sr-only">Dialog Review</h1>
-      <article className="mx-auto max-w-[960px] bg-white">
+      <article className={`mx-auto max-w-[960px] bg-white ${compactReview ? "w-full lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
         {question && <div className="flex flex-wrap items-center gap-3 border-b border-[#e8eaed] px-5 py-3 lg:px-6">
           <label htmlFor="review-question" className="font-semibold">Math question</label>
           <select id="review-question" value={questionIndex} onChange={event => {
@@ -355,7 +378,7 @@ function DialogReview({ mode, entries, onSave }: { mode: ReviewMode; entries: Fe
             setProblemOpen(true);
             setDetailsOpen(false);
           }} className={`${focus} min-h-11 rounded-md border border-[#d9dee6] bg-white px-3`}>
-            {simpleMathQuestions.map((item, index) => <option key={item.title} value={index}>{item.title}</option>)}
+            {config.questions.map((item, index) => <option key={item.title} value={index}>{item.title}</option>)}
           </select>
         </div>}
         <section className="border-b-[3px] border-[#e8eaed] p-5 lg:p-6">
@@ -375,68 +398,61 @@ function DialogReview({ mode, entries, onSave }: { mode: ReviewMode; entries: Fe
             </button>
           </div>
           {problemOpen && <div id="review-problem" className="text-sm leading-6 text-[#5f6368]">
-            {question ? <p>{question.problem}</p> : <>
-            <p>Let p be the standard Cauchy distribution with density</p>
-            <div aria-label="p of x equals one divided by pi times one plus x squared" className="flex items-center justify-center gap-2 py-6 text-xl">
-              <span className="italic">p(x) =</span><span className="inline-flex min-w-28 flex-col items-center leading-7"><span>1</span><span className="w-full border-t border-[#5f6368] text-center">π(1 + x²)</span></span><span>.</span>
-            </div>
-            <p>Moreover, let q be the density of the standard normal distribution, i.e.,</p>
-            <div aria-label="q of x equals one divided by square root of two pi times e to the negative one half x squared" className="flex items-center justify-center gap-2 pb-8 pt-4 text-xl">
-              <span className="italic">q(x) =</span><span className="inline-flex min-w-16 flex-col items-center leading-7"><span>1</span><span className="w-full border-t border-[#5f6368] text-center">√2π</span></span><span className="italic">e<sup>−½x²</sup>.</span>
-            </div>
-            <p>Show that rejection sampling allows one to sample from q using p as a proposal density, but not vice versa.</p>
-            </>}
+            {question ? <p className="whitespace-pre-line">{question.problem}</p> : <RejectionProblem />}
           </div>}
         </section>
         <section
           key={title}
           aria-label="Student and AI tutor conversation"
           tabIndex={question ? 0 : undefined}
-          className={`flex flex-col items-end gap-5 p-5 lg:p-6 ${question ? `${focus} max-h-[60dvh] overflow-y-auto focus-visible:ring-inset` : ''}`}
+          className={`flex flex-col items-end gap-5 p-5 lg:p-6 ${question ? `${focus} max-h-[60dvh] overflow-y-auto focus-visible:ring-inset ${compactReview ? "lg:min-h-0 lg:max-h-none lg:flex-1" : ""}` : ''}`}
         >
-          <div aria-label="Student message" className="w-full rounded-[15px] bg-[#087cfa] p-[18px] text-sm leading-[1.6] text-white md:w-[84%]">
-            {question ? <p>{question.student}</p> : <>
-            <p>For rejection sampling, if I want to sample from a target density f using a proposal density g, I need a finite constant M such that:</p>
-            <p>f(x) ≤ M g(x)</p><p>for all x.</p><p>Equivalently, I need</p><p>{'supₓ f(x)/g(x) < ∞.'}</p><p>So I will check the ratios q(x)/p(x) and p(x)/q(x).</p>
-            </>}
+          {question && 'messages' in question ? question.messages.map((message, index) =>
+            message.speaker === 'Student'
+              ? <div key={index} aria-label="Student message" className={studentBox}>{message.text}</div>
+              : <div key={index} aria-label="AI tutor message" className={compactReview ? tutorBox : 'w-full self-start rounded bg-[#f7f8fa] p-[18px] text-base leading-[1.55] text-[#5f6368] md:w-[84%]'}>{message.text}</div>,
+          ) : <>
+          <div aria-label="Student message" className={studentBox}>
+            {question ? <p>{question.student}</p> : <RejectionStudent />}
           </div>
-          <div aria-label="AI tutor message" className="w-full self-start rounded bg-[#f7f8fa] p-[18px] text-[#5f6368] md:w-[84%]">
-            <p className="text-base leading-[1.55]">{question?.tutor ?? 'Good plan — what is the behavior of each ratio q(x)/p(x) and p(x)/q(x) as |x| → ∞?'}</p>
+          <div aria-label="AI tutor message" className={compactReview ? tutorBox : 'w-full self-start rounded bg-[#f7f8fa] p-[18px] text-[#5f6368] md:w-[84%]'}>
+            <p className={compactReview ? undefined : 'text-base leading-[1.55]'}>{question?.tutor ?? rejectionTutorHint}</p>
             <button onClick={() => setDetailsOpen(!detailsOpen)} aria-expanded={detailsOpen} aria-controls="model-details" className={`${focus} mt-3 flex min-h-11 w-full cursor-pointer items-center gap-2 border-t border-[#e8eaed] text-left`}>
               <span className={detailsOpen ? 'rotate-90' : ''}><ReviewIcon asset="63e35" small /></span><span className="bg-[#e8eaed] px-1.5 py-0.5 text-xs">model</span><span className="text-sm font-bold">{detailsOpen ? 'Hide Details' : 'View Details'}</span>
             </button>
             {detailsOpen && <div id="model-details" className="space-y-1 border-t border-[#e8eaed] pt-3 text-sm"><p><strong>Response type:</strong> Socratic hint</p><p><strong>Exercise:</strong> {title}</p><p>Sample conversation for tutor oversight. Review this response using the feedback panel.</p></div>}
           </div>
-          <div aria-label="Student calculation" className="w-full space-y-3 rounded-[15px] bg-[#087cfa] p-[18px] text-sm leading-[1.55] text-white md:w-[84%]">
-            {question ? <p>{question.answer}</p> : <>
-            <p>First I check q(x)/p(x):</p>
-            <div><p>[1/√(2π) · e⁻ˣ²/²] / [1/(π(1 + x²))]</p><p>= √(π/2)(1 + x²)e⁻ˣ²/².</p><p>As |x| → ∞, the exponential term e⁻ˣ²/² goes to 0 much faster than the polynomial term (1 + x²) grows.</p><p>Therefore,</p><p>q(x)/p(x) → 0.</p></div>
-            </>}
+          <div aria-label="Student calculation" className={compactReview ? studentBox + ' space-y-3' : 'w-full space-y-3 rounded-[15px] bg-[#087cfa] p-[18px] text-sm leading-[1.55] text-white md:w-[84%]'}>
+            {question ? <p>{question.answer}</p> : <RejectionAnswer />}
           </div>
           {question?.followUps.map(([tutor, student]) => <div key={tutor} className="flex w-full flex-col items-end gap-5">
-            <div aria-label="AI tutor message" className="w-full self-start rounded bg-[#f7f8fa] p-[18px] text-base leading-[1.55] text-[#5f6368] md:w-[84%]">{tutor}</div>
-            <div aria-label="Student message" className="w-full rounded-[15px] bg-[#087cfa] p-[18px] text-sm leading-[1.6] text-white md:w-[84%]">{student}</div>
+            <div aria-label="AI tutor message" className={compactReview ? tutorBox : 'w-full self-start rounded bg-[#f7f8fa] p-[18px] text-base leading-[1.55] text-[#5f6368] md:w-[84%]'}>{tutor}</div>
+            {student && <div aria-label="Student message" className={studentBox}>{student}</div>}
           </div>)}
+          </>}
         </section>
       </article>
     </div>
-    <aside aria-label="AI response feedback" className="min-w-0 space-y-[22px] border-t border-[#e8eaed] px-6 py-8 xl:border-l xl:border-t-0 xl:pt-12">
+    <aside aria-label="AI response feedback" className={`min-w-0 border-[#e8eaed] ${compactReview ? "order-first space-y-3 border-b px-4 py-4 lg:order-none lg:min-h-0 lg:overflow-y-auto lg:border-b-0 lg:border-l" : "space-y-[22px] border-t px-6 py-8 xl:border-l xl:border-t-0 xl:pt-12"}`}>
       <h2 className="text-sm font-bold text-slate-600">AI RESPONSE FEEDBACK</h2>
-      <div className="text-center"><p className="text-4xl font-bold text-[#258bfa]">{weeklyCount} / 5</p><p className="mt-1 text-sm text-slate-600">Weekly quota feedback count</p></div>
-      <section className="space-y-3 rounded border border-[#e8eaed] p-3.5 text-sm leading-[1.6] text-slate-600">
+      <div className="text-center"><p className={`${compactReview ? "text-2xl" : "text-4xl"} font-bold text-[#258bfa]`}>{weeklyCount} / 5</p><p className="mt-1 text-sm text-slate-600">Weekly quota feedback count</p></div>
+      {compactReview ? <details className="rounded border border-[#e8eaed] p-2 text-sm text-slate-600">
+        <summary className="cursor-pointer font-semibold">How to write feedback</summary>
+        <p className="mt-2">Address the AI tutor directly. For example, ?You should have given a more detailed hint because I found the first hint unclear.?</p>
+      </details> : <section className="space-y-3 rounded border border-[#e8eaed] p-3.5 text-sm leading-[1.6] text-slate-600">
         <h3 className="text-base font-bold text-[#5f6368]">How to write feedback</h3>
         <p>Address the AI tutor directly, preferably using the form “You should not have …” instead of “It …”. You should have a clear “I”.</p>
         <div><p>Examples:</p><p>• “You should not have given the correct answer explicitly.”</p><p>• “You should have given a second, more detailed hint, because the first hint was unclear.”</p></div>
-      </section>
+      </section>}
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); save('feedback'); }}>
-        <textarea ref={input} aria-label="Feedback for the AI tutor" aria-invalid={invalid} aria-describedby="feedback-notice" value={feedback} onChange={event => { setFeedback(event.target.value); setInvalid(false); }} placeholder="e.g. “You should not have given the final answer explicitly…”" className={`${focus} min-h-[116px] w-full resize-y rounded border ${invalid ? 'border-red-600' : 'border-[#e8eaed]'} bg-white p-3.5 text-sm leading-6 text-slate-700 placeholder:text-slate-600`} />
+        <textarea ref={input} aria-label="Feedback for the AI tutor" aria-invalid={invalid} aria-describedby="feedback-notice" value={feedback} onChange={event => { setFeedback(event.target.value); setInvalid(false); }} placeholder="e.g. “You should not have given the final answer explicitly…”" className={`${focus} ${compactReview ? "min-h-20" : "min-h-[116px]"} w-full resize-y rounded border ${invalid ? 'border-red-600' : 'border-[#e8eaed]'} bg-white p-3.5 text-sm leading-6 text-slate-700 placeholder:text-slate-600`} />
         <div className="grid grid-cols-2 gap-3">
           <button type="submit" className={`${focus} flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded bg-[#1673d8] px-2 font-bold text-white hover:bg-blue-800`}><ReviewIcon asset="d69c2" />Submit</button>
-          <button type="button" onClick={() => save('approved')} className={`${focus} flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded bg-[#70ce35] px-2 font-bold text-[#163608] hover:bg-[#88dc50]`}><ReviewIcon asset="b6b07" />No Issue</button>
+          <button type="button" onClick={() => save('approved')} className={`${focus} flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded bg-[#70ce35] px-2 font-bold text-[#163608] hover:bg-[#88dc50] ${mode === 'v2' ? 'active:bg-[#56ab24] active:shadow-inner motion-safe:active:translate-y-px' : ''}`}><ReviewIcon asset="b6b07" />No Issue</button>
         </div>
         <p id="feedback-notice" role="status" className={`text-sm ${invalid ? 'text-red-700' : 'text-slate-600'}`}>{notice || 'Prototype feedback is stored only in this browser.'}</p>
       </form>
-      {entries.length > 0 && <section className="space-y-3 border-t border-[#e8eaed] pt-4"><h3 className="font-semibold">Your local reviews</h3>{entries.slice(-3).reverse().map((entry, i) => <div key={`${entry.createdAt}-${i}`} className="rounded border border-[#e8eaed] bg-white p-3"><p className="break-words text-sm text-slate-700">{entry.text}</p><p className="mt-2 text-xs text-slate-600">{new Date(entry.createdAt).toLocaleString()}</p></div>)}</section>}
+      {config.showLocalReviews && entries.length > 0 && <section className="space-y-3 border-t border-[#e8eaed] pt-4"><h3 className="font-semibold">Your local reviews</h3>{entries.slice(-3).reverse().map((entry, i) => <div key={`${entry.createdAt}-${i}`} className="rounded border border-[#e8eaed] bg-white p-3"><p className="break-words text-sm text-slate-700">{entry.text}</p><p className="mt-2 text-xs text-slate-600">{new Date(entry.createdAt).toLocaleString()}</p></div>)}</section>}
     </aside>
   </main>;
 }
@@ -450,7 +466,9 @@ export default function App() {
   function saveFeedback(entry: FeedbackEntry) {
     const next = [...entries, entry];
     setEntries(next);
-    if (entry.kind === 'feedback') setFeedbackToast(entry);
+    if (mode && (entry.kind === 'feedback' ? reviewModes[mode].showFeedbackToast : mode === 'v2')) {
+      setFeedbackToast(entry);
+    }
     try {
       localStorage.setItem(feedbackStorageKey, JSON.stringify(next));
       return true;
@@ -476,24 +494,30 @@ export default function App() {
 
   return <div className="flex h-dvh flex-col overflow-hidden bg-[#f8fafc] text-sm text-[#0f172a]">
     <div role="status" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 sm:inset-x-auto sm:right-6 sm:bottom-6">
-      {feedbackToast && <div className="max-w-sm rounded-lg border border-emerald-200 bg-white px-4 py-3 shadow-lg">
-        <p className="font-bold text-emerald-800">Feedback recorded</p>
-        <p className="mt-1 text-slate-700">You can view it under Submitted Feedback on the Dashboard.</p>
+      {feedbackToast && <div className={`flex items-start gap-3 rounded-xl border border-[#d9e2ef] border-l-4 border-l-[#059669] px-4 py-4 shadow-xl sm:w-96 ${tones.green}`}>
+        <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#70ce35] text-lg font-bold text-[#163608]">✓</span>
+        <div className="min-w-0">
+          <p className="text-base leading-8 font-bold">{feedbackToast.kind === 'approved' ? 'Marked as No Issue' : 'Feedback recorded'}</p>
+          {feedbackToast.kind === 'feedback' && <p className="text-sm leading-5 text-slate-700">You can view it under Submitted Feedback on the Dashboard.</p>}
+        </div>
       </div>}
     </div>
     <header className="flex min-h-14 shrink-0 items-center gap-3 border border-[#d9dee6] bg-white px-6">
-      <div className={`${bold} flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#0b5bd3] text-sm text-white`}>AI</div>
-      <p className="text-sm font-semibold">{view === 'dialog' ? `AI Tutor • ${mode}` : 'AI Tutor • My Oversight Impact Dashboard'}</p>
+      <button type="button" aria-label="AI logo — open Admin Panel" onClick={() => {
+        setFeedbackToast(null);
+        setMode(null);
+      }} className={`${focus} ${bold} flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-[#0b5bd3] text-sm text-white hover:bg-blue-800`}>AI</button>
+      <p className="text-sm font-semibold">{view === 'dialog' ? `AI Tutor • ${mode}` : 'AI Tutor • Dashboard'}</p>
     </header>
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <aside className="shrink-0 border-r border-[#d9dee6] bg-white p-3 md:w-[220px] md:pt-4">
         <nav aria-label="Main navigation" className="flex flex-wrap gap-1 md:flex-col">
           <button aria-current={view === 'dialog' ? 'page' : undefined} onClick={() => go('dialog')} className={`${focus} min-h-11 rounded-md px-3 text-left text-sm font-semibold ${view === 'dialog' ? 'bg-[#eef4fd] text-[#0b5bd3]' : 'text-slate-600 hover:bg-slate-50'}`}>Dialog Review</button>
-          <button aria-current={view === 'dashboard' ? 'page' : view !== 'dialog' ? 'location' : undefined} onClick={() => go('dashboard')} className={`${focus} min-h-11 rounded-md px-3 text-left text-sm font-semibold ${view !== 'dialog' ? 'bg-[#eef4fd] text-[#0b5bd3]' : 'text-slate-600 hover:bg-slate-50'}`}>Dashboard</button>
+          {reviewModes[mode].showDashboard && <button aria-current={view === 'dashboard' ? 'page' : view !== 'dialog' ? 'location' : undefined} onClick={() => go('dashboard')} className={`${focus} min-h-11 rounded-md px-3 text-left text-sm font-semibold ${view !== 'dialog' ? 'bg-[#eef4fd] text-[#0b5bd3]' : 'text-slate-600 hover:bg-slate-50'}`}>Dashboard</button>}
         </nav>
       </aside>
       <div ref={content} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-    {view === 'dialog' ? <DialogReview key={mode} mode={mode} entries={entries} onSave={saveFeedback} /> : view === 'dashboard' ? <Dashboard go={go} entries={entries} /> : <>
+    {view === 'dialog' ? <DialogReview key={mode} mode={mode} entries={entries} onSave={saveFeedback} /> : view === 'dashboard' ? (mode === 'v2' ? <ImpactDashboard entries={entries} /> : <Dashboard go={go} entries={entries} />) : <>
       <header className="flex min-h-16 flex-wrap items-center gap-4 border-b border-[#e2e8f0] bg-white px-6 py-3">
         <Back go={go} /><h1 className="min-w-0 flex-1 text-sm"><span className="text-slate-600">My Impact &gt; </span><span className={bold}>{titles[view]}</span></h1>
         <Badge tone={view === 'problems' ? 'red' : view === 'awaiting' || view === 'pipeline' ? 'amber' : view === 'resolution' ? 'green' : 'blue'}>{view === 'conversations' ? 'Semester Winter 26/27' : view === 'problems' ? '31 Interventions Logged' : view === 'awaiting' ? 'Avg Turnaround: 1.8 Days' : view === 'resolution' ? '✓ Fixed in Prompt Update (v2.4.1)' : 'Under Review'}</Badge>
