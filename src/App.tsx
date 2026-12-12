@@ -78,6 +78,7 @@ function countRecentFeedback(entries: FeedbackEntry[]) {
 }
 
 function ImpactDashboard({ entries }: { entries: FeedbackEntry[] }) {
+  const [filter, setFilter] = useState<'All' | 'Fixed' | 'In Review'>('All');
   const weekly = countRecentFeedback(entries);
   const submitted = entries.filter(entry => entry.kind === 'feedback');
   const history = submitted.map((entry, index) => ({
@@ -85,44 +86,65 @@ function ImpactDashboard({ entries }: { entries: FeedbackEntry[] }) {
       date: new Date(entry.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
       topic: entry.topic || 'Feedback',
       quote: entry.text,
+      status: entry.status ?? 'Submitted',
   })).reverse();
+  const examples = reports.filter(report => report.id === '000' || report.id === '002').map(report => ({
+    ...report,
+    status: report.tone === 'green' ? 'Fixed' : 'In Review',
+    example: true,
+  }));
+  const allReports = [...history.map(report => ({ ...report, example: false })), ...examples];
+  const weeklyWithSamples = weekly + examples.length;
+  const visible = allReports.filter(report => filter === 'All' || report.status === filter);
+  const fixed = allReports.filter(report => report.status === 'Fixed');
+  const inReview = allReports.filter(report => report.status === 'In Review');
+  const metrics = [
+    { label: 'Submitted Feedback', value: allReports.length, color: 'text-slate-900', note: 'All reports you sent' },
+    { label: 'Fixed in AI', value: fixed.length, color: 'text-emerald-700', note: 'Updated in tutor prompt' },
+    { label: 'In Review', value: inReview.length, color: 'text-amber-700', note: 'Waiting for engineering update' },
+  ];
 
   return <main className="min-h-full space-y-4 bg-[#f4f6f9] px-4 py-6 lg:px-6">
     <header>
-      <h1 className="text-xl font-bold">My Impact Dashboard</h1>
+      <h1 className="text-xl font-bold">My Oversight Impact</h1>
+      <p className="mt-1 text-slate-600">Track your feedback and its outcomes.</p>
     </header>
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Surface className="space-y-3 p-4">
-        <Heading>Weekly Oversight Progress</Heading>
-        <p className="text-slate-600">Last 7 days</p>
-        <p><strong className="text-3xl">{weekly}/5</strong> feedback submissions</p>
-        <progress aria-label="Weekly Oversight Progress" value={Math.min(weekly, 5)} max={5} className="block h-2.5 w-full accent-[#059669]" />
-        <p className="text-slate-600">{weekly >= 5 ? 'Feedback goal met' : `${5 - weekly} submissions remaining`}</p>
-      </Surface>
-      <Surface className="space-y-3 p-4">
-        <Heading>Total Feedback</Heading>
-        <p className="text-3xl font-bold text-emerald-800">{submitted.length}</p>
-        <p className="text-slate-600">Submissions recorded in this browser</p>
-      </Surface>
+    <div className="grid gap-4 sm:grid-cols-3">
+      {metrics.map((metric, index) => <Surface key={metric.label} className={`space-y-2 px-5 py-4 ${index === 0 ? 'border-[#0b5bd3]' : ''}`}>
+        <h2 className="font-semibold text-slate-600">{metric.label}</h2>
+        <p className={`text-3xl font-bold ${metric.color}`}>{metric.value}</p>
+        <p className="text-slate-600">{metric.note}</p>
+      </Surface>)}
     </div>
+    <Surface className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+      <div className="w-full max-w-[480px] space-y-2 sm:w-1/2">
+        <Heading>Weekly Feedback Goal: {weeklyWithSamples} / 5 submitted</Heading>
+        <progress aria-label="Weekly Feedback Goal including sample submissions" value={Math.min(weeklyWithSamples, 5)} max={5} className="block h-2.5 w-full accent-[#059669]" />
+      </div>
+      <p className="font-semibold text-slate-600">{weeklyWithSamples >= 5 ? 'Goal met' : `${5 - weeklyWithSamples} left this week`}</p>
+    </Surface>
     <Surface className="space-y-3 px-5 py-4">
-      <Heading>Submitted Feedback</Heading>
-      {history.length === 0 && <p className="text-slate-600">Feedback you submit in Dialog Review will appear here.</p>}
-      {history.map(report => <details key={report.id} className="group">
-        <summary className={`${focus} ${reportRow} cursor-pointer list-none hover:bg-blue-50 [&::-webkit-details-marker]:hidden`}>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
-            <span className="shrink-0 font-bold">#RPT-{report.id} ({report.date})</span>
-            <span className="font-medium text-slate-600">{report.topic}</span>
-            <span className="min-w-0 whitespace-pre-wrap break-words">"{report.quote}"</span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Heading sub="Open a report to see its status.">Submitted Feedback</Heading>
+        <div role="group" aria-label="Filter feedback by status" className="flex gap-1">
+          {(['All', 'Fixed', 'In Review'] as const).map(option => <button key={option} type="button" aria-pressed={option === filter} onClick={() => setFilter(option)} className={`${focus} min-h-11 rounded-md px-3 font-semibold ${option === filter ? 'bg-[#eef4fd] text-[#0b5bd3]' : 'text-slate-600 hover:bg-slate-50'}`}>{option}</button>)}
+        </div>
+      </div>
+      {visible.length === 0 && <p className="text-slate-600">{filter === 'All' ? 'Feedback you submit in Dialog Review will appear here.' : 'No reports have this status.'}</p>}
+      {visible.map(report => <details key={report.id} className="group rounded-lg border border-[#e8ecf2]">
+        <summary className={`${focus} flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 hover:bg-blue-50 [&::-webkit-details-marker]:hidden`}>
+          <div className="min-w-0 space-y-1">
+            <p className="font-semibold text-slate-600">{report.topic} • #RPT-{report.id} • {report.date}{report.example && ' • Sample data'}</p>
+            <p className="whitespace-pre-wrap break-words">"{report.quote}"</p>
           </div>
           <span className="flex shrink-0 items-center gap-2">
-            <Badge tone="slate">Recorded</Badge>
+            <Badge tone={report.status === 'Fixed' ? 'green' : report.status === 'In Review' ? 'amber' : 'slate'}>{report.status}</Badge>
             <span aria-hidden="true" className="rotate-90 group-open:-rotate-90"><ReviewIcon asset="63e35" small /></span>
           </span>
         </summary>
-        <div className="space-y-2 border-x border-b border-[#e8ecf2] bg-[#f8fafc] px-3 py-3 text-slate-600">
+        <div className="space-y-2 rounded-b-lg border-t border-[#e8ecf2] bg-[#f8fafc] px-4 py-3 text-slate-600">
           <p className="font-semibold">Feedback outcome</p>
-          <p>Feedback was recorded in this browser.</p>
+          <p>{report.status === 'Fixed' ? 'The tutor prompt was updated.' : report.status === 'In Review' ? 'This report is being evaluated.' : 'Feedback was recorded in this browser.'}</p>
         </div>
       </details>)}
     </Surface>
@@ -296,7 +318,7 @@ function ReportDetail({ pipeline, go }: { pipeline: boolean; go: Navigate }) {
     </Surface>
   </div>;
 }
-type FeedbackEntry = { text: string; kind: 'feedback' | 'approved'; createdAt: string; topic?: string };
+type FeedbackEntry = { text: string; kind: 'feedback' | 'approved'; createdAt: string; topic?: string; status?: 'Fixed' | 'In Review' };
 const feedbackStorageKey = 'tutor-review-feedback';
 
 function loadFeedback(): FeedbackEntry[] {
@@ -305,6 +327,7 @@ function loadFeedback(): FeedbackEntry[] {
     return Array.isArray(saved) ? saved.filter((item): item is FeedbackEntry =>
       !!item && typeof item.text === 'string' && typeof item.createdAt === 'string' &&
       (item.topic === undefined || typeof item.topic === 'string') &&
+      (item.status === undefined || item.status === 'Fixed' || item.status === 'In Review') &&
       (item.kind === 'feedback' || item.kind === 'approved')) : [];
   } catch { return []; }
 }
