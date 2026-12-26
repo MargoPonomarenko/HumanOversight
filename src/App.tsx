@@ -2,8 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { RejectionAnswer, RejectionProblem, RejectionStudent, rejectionMode, rejectionTutorHint } from './review/v0';
 import { simpleMathMode } from './review/v1';
 import { designCycle2Mode } from './review/v2';
+import { codingQuestions, codingV3Mode } from './review/v3';
+import { V3DialogReview, type FocusFeedbackTarget, type V3FeedbackEntry } from './V3DialogReview';
+import { sampleReports, type SampleReport } from './reportData';
+import { ConversationReportView } from './ConversationReportView';
 
-type View = 'dialog' | 'dashboard' | 'conversations' | 'problems' | 'awaiting' | 'resolution' | 'pipeline';
+type View = 'dialog' | 'dashboard' | 'conversations' | 'problems' | 'awaiting' | 'resolution' | 'pipeline' | 'report';
 type ReviewMode = keyof typeof reviewModes;
 type Navigate = (view: View) => void;
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
@@ -75,6 +79,128 @@ function countRecentFeedback(entries: FeedbackEntry[]) {
     const age = now - new Date(entry.createdAt).getTime();
     return entry.kind === 'feedback' && age >= 0 && age < 7 * 24 * 60 * 60 * 1000;
   }).length;
+}
+
+function V3Dashboard({
+  entries,
+  onOpenReport,
+  onOpenFeedback,
+  onResetAll,
+}: {
+  entries: FeedbackEntry[];
+  onOpenReport: (report: SampleReport) => void;
+  onOpenFeedback: (id: string, entry: FeedbackEntry) => void;
+  onResetAll: () => void;
+}) {
+  const [filter, setFilter] = useState<'all' | 'fixed' | 'pending'>('all');
+  const feedbackReports = entries
+    .filter(entry => entry.kind === 'feedback')
+    .map((entry, index) => ({ ...entry, id: String(firstFeedbackReportNumber + index).padStart(3, '0') }))
+    .reverse();
+  const weeklyCount = countRecentFeedback(entries);
+  const fixedCount = sampleReports.filter(r => r.bucket === 'fixed').length;
+  const pendingCount = sampleReports.filter(r => r.bucket === 'pending').length + feedbackReports.length;
+  const totalSubmitted = sampleReports.length + feedbackReports.length;
+  const cards: { id: 'all' | 'fixed' | 'pending'; title: string; value: number; note: string; accent: string }[] = [
+    { id: 'all', title: 'Submitted Feedback', value: totalSubmitted, note: 'All reports you sent', accent: 'text-slate-900' },
+    { id: 'fixed', title: 'Fixed in AI', value: fixedCount, note: 'Updated in tutor prompt', accent: 'text-emerald-700' },
+    { id: 'pending', title: 'In Review', value: pendingCount, note: 'Waiting for engineering update', accent: 'text-amber-700' },
+  ];
+  const visibleReports = sampleReports.filter(r => filter === 'all' || r.bucket === filter);
+
+  return <main className="mx-auto min-w-0 max-w-5xl flex-1 space-y-5 px-5 py-6 lg:px-8">
+    <div>
+      <h1 className={`${bold} text-xl`}>My Oversight Impact</h1>
+      <p className="mt-1 text-sm text-slate-600">Track what happened to your feedback and how it improved the AI tutor.</p>
+    </div>
+
+    <div className="grid gap-4 sm:grid-cols-3">
+      {cards.map(card => {
+        const active = filter === card.id;
+        return <button
+          key={card.id}
+          type="button"
+          onClick={() => setFilter(card.id)}
+          className={`${panel} ${focus} flex cursor-pointer flex-col gap-1 px-5 py-4 text-left transition ${active ? 'border-[#0b5bd3] ring-1 ring-[#0b5bd3]' : 'hover:border-blue-400'}`}
+        >
+          <span className="text-sm font-semibold text-slate-600">{card.title}</span>
+          <span className={`${bold} text-3xl leading-9 ${card.accent}`}>{card.value}</span>
+          <span className="text-xs text-slate-600">{card.note}</span>
+        </button>;
+      })}
+    </div>
+
+    <Surface className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+      <div className="min-w-0 flex-1">
+        <p className={`${bold} text-sm`}>Weekly Feedback Goal: {weeklyCount} / 10 submitted</p>
+        <div role="progressbar" aria-label="Weekly feedback submitted" aria-valuenow={Math.min(weeklyCount, 10)} aria-valuemin={0} aria-valuemax={10} className="mt-2 h-2 w-full max-w-md rounded-full bg-slate-200">
+          <div className="h-2 rounded-full bg-[#059669]" style={{ width: `${Math.min(100, weeklyCount / 10 * 100)}%` }} />
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="text-xs font-semibold text-slate-600">{weeklyCount >= 10 ? '✓ Weekly goal complete' : `${10 - weeklyCount} left this week`}</span>
+        {entries.length > 0 && (
+          <button
+            type="button"
+            onClick={onResetAll}
+            className={`${focus} cursor-pointer rounded-md border border-[#d9e2ef] bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900`}
+          >
+            Reset demo
+          </button>
+        )}
+      </div>
+    </Surface>
+
+    <Surface className="space-y-3 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Heading sub="Click any item to jump straight to that conversation and see the exact feedback or fix">Your Feedback &amp; Outcomes</Heading>
+        <div className="flex gap-1.5">
+          {([['all', 'All'], ['fixed', 'Fixed'], ['pending', 'In Review']] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFilter(key)}
+              className={`${focus} cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold ${filter === key ? 'bg-[#eef4fd] text-[#0b5bd3]' : 'text-slate-600 hover:bg-slate-100'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filter !== 'fixed' && feedbackReports.map(report => <button
+        key={report.id}
+        type="button"
+        onClick={() => onOpenFeedback(`RPT-${report.id}`, report)}
+        className={`${focus} ${reportRow} cursor-pointer rounded-lg transition hover:border-blue-400 hover:bg-blue-50/70`}
+      >
+        <div className="min-w-0 space-y-1 text-sm">
+          <p className="text-xs font-semibold text-slate-600">
+            {report.topic || 'Dialogue Review'} • #RPT-{report.id} • <time dateTime={report.createdAt}>{new Date(report.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</time>
+            {report.rating ? ` • ${report.rating === 'like' ? '👍 Like' : '👎 Dislike'}` : ''}
+            {report.voiceDuration ? ` • Voice (${Math.floor(report.voiceDuration / 60)}:${String(Math.floor(report.voiceDuration % 60)).padStart(2, '0')})` : ''}
+          </p>
+          {report.targetQuote && <p className="text-xs italic text-slate-500">{report.targetType === 'phrase' ? 'Selected phrase: ' : 'Target: '}"{report.targetQuote.length > 90 ? `${report.targetQuote.slice(0, 90)}…` : report.targetQuote}"</p>}
+          <p className="whitespace-pre-wrap break-words text-slate-900">"{report.text}"</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <Badge tone="slate">Submitted</Badge>
+          <span className="text-xs font-semibold text-[#0b5bd3]">View in chat →</span>
+        </div>
+      </button>)}
+
+      {visibleReports.map(report => <button key={report.id} type="button" onClick={() => onOpenReport(report)} className={`${focus} ${reportRow} cursor-pointer rounded-lg transition hover:border-blue-400 hover:bg-blue-50/70`}>
+        <div className="min-w-0 space-y-1 text-sm">
+          <p className="text-xs font-semibold text-slate-600">{report.topic} • #RPT-{report.id} • {report.date}</p>
+          <p className="text-slate-900">"{report.quote}"</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <Badge tone={report.tone}>{report.status}</Badge>
+          <span className="text-xs font-semibold text-[#0b5bd3]">{report.bucket === 'fixed' ? 'See fix →' : 'View in chat →'}</span>
+        </div>
+      </button>)}
+    </Surface>
+  </main>;
 }
 
 function ImpactDashboard({ entries }: { entries: FeedbackEntry[] }) {
@@ -192,7 +318,7 @@ function Dashboard({ go, entries }: { go: Navigate; entries: FeedbackEntry[] }) 
         </Surface>
       </main>;
 }
-const titles: Record<Exclude<View, 'dashboard' | 'dialog'>, string> = {
+const titles: Record<Exclude<View, 'dashboard' | 'dialog' | 'report'>, string> = {
   conversations: 'In-Detail: Conversations Reviewed (142 Sessions)',
   problems: 'In-Detail: Problems Flagged (31 Diagnosed Errors)',
   awaiting: 'In-Detail: Awaiting Engineering Review (5 Pending Items)',
@@ -318,15 +444,28 @@ function ReportDetail({ pipeline, go }: { pipeline: boolean; go: Navigate }) {
     </Surface>
   </div>;
 }
-type FeedbackEntry = { text: string; kind: 'feedback' | 'approved'; createdAt: string; topic?: string; status?: 'Fixed' | 'In Review' };
-const feedbackStorageKey = 'tutor-review-feedback';
+type FeedbackEntry = V3FeedbackEntry & { status?: 'Fixed' | 'In Review' };
+const feedbackStorageKey = 'tutor-review-feedback-v3';
 
 function loadFeedback(): FeedbackEntry[] {
   try {
+    if (new URLSearchParams(window.location.search).has('reset')) {
+      localStorage.removeItem('tutor-review-feedback');
+      localStorage.removeItem(feedbackStorageKey);
+      window.history.replaceState({}, '', window.location.pathname);
+      return [];
+    }
     const saved: unknown = JSON.parse(localStorage.getItem(feedbackStorageKey) || '[]');
     return Array.isArray(saved) ? saved.filter((item): item is FeedbackEntry =>
       !!item && typeof item.text === 'string' && typeof item.createdAt === 'string' &&
       (item.topic === undefined || typeof item.topic === 'string') &&
+      (item.mode === undefined || item.mode === 'v0' || item.mode === 'v1' || item.mode === 'v2' || item.mode === 'v3') &&
+      (item.targetMessageKey === undefined || typeof item.targetMessageKey === 'string') &&
+      (item.rating === undefined || item.rating === 'like' || item.rating === 'dislike') &&
+      (item.targetType === undefined || item.targetType === 'phrase' || item.targetType === 'response') &&
+      (item.targetQuote === undefined || typeof item.targetQuote === 'string') &&
+      (item.voiceDuration === undefined || typeof item.voiceDuration === 'number') &&
+      (item.transcript === undefined || typeof item.transcript === 'string') &&
       (item.status === undefined || item.status === 'Fixed' || item.status === 'In Review') &&
       (item.kind === 'feedback' || item.kind === 'approved')) : [];
   } catch { return []; }
@@ -338,7 +477,7 @@ function ReviewIcon({ asset, small = false }: { asset: string; small?: boolean }
     ? <svg aria-hidden="true" viewBox="0 0 18 18" className={`${small ? 'h-3 w-3' : 'h-[18px] w-[18px]'} shrink-0`} fill="none" stroke="currentColor" strokeWidth="1.5"><path d={asset === 'b6b07' ? 'M3 9l4 4 8-8' : asset === 'd69c2' ? 'M2 8L16 2l-5 14-3-6-6-2zM8 10l8-8' : asset === '3aede' ? 'M4 11l5-5 5 5' : 'M6 3l6 6-6 6'} /></svg>
     : <img src={`/assets/${asset}.svg`} alt="" aria-hidden="true" width={small ? 12 : 18} height={small ? 12 : 18} className="shrink-0" onError={() => setFailed(true)} />;
 }
-const reviewModes = { v0: rejectionMode, v1: simpleMathMode, v2: designCycle2Mode };
+const reviewModes = { v0: rejectionMode, v1: simpleMathMode, v2: designCycle2Mode, v3: codingV3Mode };
 
 function AdminPanel({ onStart }: { onStart: (mode: ReviewMode) => void }) {
   return <main className="h-dvh overflow-y-auto bg-[#eff4fb] text-sm text-slate-900">
@@ -347,7 +486,7 @@ function AdminPanel({ onStart }: { onStart: (mode: ReviewMode) => void }) {
         <h1 className="text-3xl font-bold sm:text-4xl">Admin Panel</h1>
         <p className="mt-3 text-base text-slate-300">Choose a mode to start the Human Oversight process.</p>
       </header>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         {Object.values(reviewModes).map(mode => <Surface key={mode.id} className="flex flex-col items-start gap-4 p-6">
         <Badge tone="blue">{mode.id}</Badge>
         <Heading sub={mode.description}>{mode.title}</Heading>
@@ -484,6 +623,8 @@ export default function App() {
   const [mode, setMode] = useState<ReviewMode | null>(null);
   const [entries, setEntries] = useState(loadFeedback);
   const [feedbackToast, setFeedbackToast] = useState<FeedbackEntry | null>(null);
+  const [selectedReport, setSelectedReport] = useState<SampleReport | null>(null);
+  const [focusFeedback, setFocusFeedback] = useState<FocusFeedbackTarget | null>(null);
   const main = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   function saveFeedback(entry: FeedbackEntry) {
@@ -502,8 +643,31 @@ export default function App() {
     content.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   };
   function startReview(nextMode: ReviewMode) {
+    setFocusFeedback(null);
+    setSelectedReport(null);
     setMode(nextMode);
     go('dialog');
+  }
+  function openReport(report: SampleReport) {
+    setSelectedReport(report);
+    go('report');
+  }
+  function openFeedback(id: string, entry: FeedbackEntry) {
+    setMode(entry.mode ?? 'v3');
+    setFocusFeedback({ id, entry, nonce: Date.now() });
+    setView('dialog');
+  }
+  function resetAll() {
+    setEntries([]);
+    setFeedbackToast(null);
+    setFocusFeedback(null);
+    setSelectedReport(null);
+    try {
+      localStorage.removeItem('tutor-review-feedback');
+      localStorage.removeItem(feedbackStorageKey);
+    } catch {
+      // ignore
+    }
   }
   useLayoutEffect(() => {
     if (view !== 'dashboard') main.current?.focus({ preventScroll: true });
@@ -540,13 +704,25 @@ export default function App() {
         </nav>
       </aside>
       <div ref={content} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-    {view === 'dialog' ? <DialogReview key={mode} mode={mode} entries={entries} onSave={saveFeedback} /> : view === 'dashboard' ? (mode === 'v2' ? <ImpactDashboard entries={entries} /> : <Dashboard go={go} entries={entries} />) : <>
+    {view === 'dialog' ? (mode === 'v3' ? <V3DialogReview key="v3" questions={codingQuestions} entries={entries} onSave={saveFeedback} focusFeedback={focusFeedback} onClearFocus={() => setFocusFeedback(null)} onBackToDashboard={() => go('dashboard')} /> : <DialogReview key={mode} mode={mode} entries={entries} onSave={saveFeedback} />) : view === 'dashboard' ? (mode === 'v3' ? <V3Dashboard entries={entries} onOpenReport={openReport} onOpenFeedback={openFeedback} onResetAll={resetAll} /> : mode === 'v2' ? <ImpactDashboard entries={entries} /> : <Dashboard go={go} entries={entries} />) : view === 'report' && selectedReport ? <>
       <header className="flex min-h-16 flex-wrap items-center gap-4 border-b border-[#e2e8f0] bg-white px-6 py-3">
-        <Back go={go} /><h1 className="min-w-0 flex-1 text-sm"><span className="text-slate-600">My Impact &gt; </span><span className={bold}>{titles[view]}</span></h1>
+        <Back go={go} />
+        <h1 className="min-w-0 flex-1 text-sm">
+          <span className="text-slate-600">My Impact &gt; </span>
+          <span className={bold}>{selectedReport.topic} (#RPT-{selectedReport.id})</span>
+        </h1>
+        <Badge tone={selectedReport.tone}>{selectedReport.status}</Badge>
+      </header>
+      <main ref={main} tabIndex={-1} aria-label={`${selectedReport.topic} (#RPT-${selectedReport.id})`} className="outline-none">
+        <ConversationReportView report={selectedReport} onBack={() => go('dashboard')} />
+      </main>
+    </> : <>
+      <header className="flex min-h-16 flex-wrap items-center gap-4 border-b border-[#e2e8f0] bg-white px-6 py-3">
+        <Back go={go} /><h1 className="min-w-0 flex-1 text-sm"><span className="text-slate-600">My Impact &gt; </span><span className={bold}>{titles[view === 'report' ? 'resolution' : view]}</span></h1>
         <Badge tone={view === 'problems' ? 'red' : view === 'awaiting' || view === 'pipeline' ? 'amber' : view === 'resolution' ? 'green' : 'blue'}>{view === 'conversations' ? 'Semester Winter 26/27' : view === 'problems' ? '31 Interventions Logged' : view === 'awaiting' ? 'Avg Turnaround: 1.8 Days' : view === 'resolution' ? '✓ Fixed in Prompt Update (v2.4.1)' : 'Under Review'}</Badge>
       </header>
-      <main ref={main} tabIndex={-1} aria-label={titles[view]} className="p-5 outline-none lg:p-6">
-        {view === 'resolution' || view === 'pipeline' ? <ReportDetail pipeline={view === 'pipeline'} go={go} /> : <Registry view={view} go={go} />}
+      <main ref={main} tabIndex={-1} aria-label={titles[view === 'report' ? 'resolution' : view]} className="p-5 outline-none lg:p-6">
+        {view === 'resolution' || view === 'pipeline' ? <ReportDetail pipeline={view === 'pipeline'} go={go} /> : <Registry view={view === 'report' ? 'conversations' : view} go={go} />}
       </main>
     </>}
       </div>
