@@ -1,4 +1,4 @@
-export const rejectionMode = { id: 'v0', title: 'Original Prototype', description: 'Unmodified prototype provided for the seminar.', questions: [], showDashboard: false, showLocalReviews: false, showFeedbackToast: false } as const;
+export const rejectionMode = { id: 'v0', title: 'Original Prototype', description: 'Unmodified prototype provided for the seminar', questions: [], showDashboard: false, showLocalReviews: false, showFeedbackToast: false } as const;
 
 export const rejectionTutorHint = 'Good plan — what is the behavior of each ratio q(x)/p(x) and p(x)/q(x) as |x| → ∞?';
 

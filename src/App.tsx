@@ -103,7 +103,7 @@ function V3Dashboard({
   const totalSubmitted = sampleReports.length + feedbackReports.length;
   const cards: { id: 'all' | 'fixed' | 'pending'; title: string; value: number; note: string; accent: string }[] = [
     { id: 'all', title: 'Submitted Feedback', value: totalSubmitted, note: 'All reports you sent', accent: 'text-slate-900' },
-    { id: 'fixed', title: 'Fixed in AI', value: fixedCount, note: 'Updated in tutor prompt', accent: 'text-emerald-700' },
+    { id: 'fixed', title: 'Fixed AI Response', value: fixedCount, note: 'Updated in tutor prompt', accent: 'text-emerald-700' },
     { id: 'pending', title: 'In Review', value: pendingCount, note: 'Waiting for engineering update', accent: 'text-amber-700' },
   ];
   const visibleReports = sampleReports.filter(r => filter === 'all' || r.bucket === filter);

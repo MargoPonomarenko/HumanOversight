@@ -47,7 +47,7 @@ export const sampleReports: SampleReport[] = [
     problem:
       'Let p(x) = 1 / (π(1 + x²)) be the standard Cauchy density and q(x) = (1 / √(2π)) e^(−x²/2) be the standard normal density. Show that rejection sampling allows sampling from q using p as a proposal density, but not vice versa.',
     quote: 'You should not have claimed polynomial dominates exponential.',
-    status: 'Fixed in AI (v2.4.1)',
+    status: 'Fixed AI Response (v2.4.1)',
     tone: 'green',
     bucket: 'fixed',
     flaggedMessageKey: 't-1',
@@ -100,7 +100,7 @@ export const sampleReports: SampleReport[] = [
     problem:
       'Explain the difference between a 95% frequentist confidence interval and a 95% Bayesian credible interval for an unknown mean parameter θ.',
     quote: 'You should have distinguished confidence vs credible intervals.',
-    status: 'Fixed in AI (v2.4.0)',
+    status: 'Fixed AI Response (v2.4.0)',
     tone: 'green',
     bucket: 'fixed',
     flaggedMessageKey: 't-0',
@@ -148,7 +148,7 @@ export const sampleReports: SampleReport[] = [
     problem:
       'Find the stationary distribution π for the given transition matrix P such that πP = π and all probabilities sum to 1.',
     quote: 'You should not have skipped eigenvector normalization step.',
-    status: 'In Review (Cedric Faas)',
+    status: 'In Review',
     tone: 'amber',
     bucket: 'pending',
     flaggedMessageKey: 't-0',

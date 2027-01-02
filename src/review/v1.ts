@@ -37,4 +37,4 @@ const simpleMathQuestions = [
   },
 ];
 
-export const simpleMathMode = { id: 'v1', title: 'Design Cycle 1', description: 'Implementation of the Dashboard feature.', questions: simpleMathQuestions, showDashboard: true, showLocalReviews: true, showFeedbackToast: true } as const;
+export const simpleMathMode = { id: 'v1', title: 'Design Cycle 1', description: 'Implementation of the Dashboard feature', questions: simpleMathQuestions, showDashboard: true, showLocalReviews: true, showFeedbackToast: true } as const;

@@ -117,8 +117,8 @@ export const codingQuestions: V3QuestionItem[] = [
 
 export const codingV3Mode = {
   id: 'v3',
-  title: 'Coding Questions + Phrase & Voice Feedback',
-  description: '10 coding dialogues with inline ratings, phrase highlighting, voice feedback, transcripts, and jump-to-conversation Dashboard.',
+  title: 'Design Cycle 3',
+  description: 'Implementation of the Flexible AI Response Feedback feature',
   questions: codingQuestions,
   showDashboard: true,
   showLocalReviews: true,
